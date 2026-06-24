@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Recite — learn a poem by heart</title>
+<style>
+  :root{
+    /* Lamplight (dark) — the primary identity: reading a poem by lamplight */
+    --ink:#15151d;
+    --panel:#1d1d27;
+    --panel-2:#23232f;
+    --vellum:#ece4d4;        /* warm parchment — the poem */
+    --vellum-dim:#b8b1a3;
+    --ember:#e3a85c;         /* warm lamp-gold accent, used with restraint */
+    --ember-soft:#caa06a;
+    --haze:#615f70;          /* masked / fading text */
+    --line:#2e2e3b;
+    --field:#16161d;
+    --good:#8fb98a;
+    --shadow:0 1px 0 rgba(255,255,255,.03), 0 18px 50px -28px rgba(0,0,0,.8);
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Times New Roman",serif;
+    --ui:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --ease:cubic-bezier(.4,0,.2,1);
+  }
+  html[data-theme="day"]{
+    /* Daybreak (light) — cool morning paper, same ember warmth, not the cream-and-terracotta default */
+    --ink:#e7e7e1;
+    --panel:#f3f3ee;
+    --panel-2:#fbfbf7;
+    --vellum:#26262f;
+    --vellum-dim:#5d5c66;
+    --ember:#b1701f;
+    --ember-soft:#9a6320;
+    --haze:#a7a5b0;
+    --line:#d6d6cf;
+    --field:#ffffff;
+    --good:#4f7a4a;
+    --shadow:0 1px 0 rgba(255,255,255,.6), 0 18px 44px -30px rgba(40,40,60,.45);
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--ink);
+    color:var(--vellum);
+    font-family:var(--ui);
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+    transition:background .5s var(--ease), color .5s var(--ease);
+    min-height:100vh;
+  }
+  .wrap{max-width:46rem;margin:0 auto;padding:clamp(1rem,3vw,2rem) clamp(1.1rem,4vw,2rem) 4rem;}
+
+  /* ---------- header ---------- */
+  header.bar{
+    display:flex;align-items:center;justify-content:space-between;
+    gap:1rem;padding:.4rem 0 1.3rem;
+  }
+  .brand{display:flex;align-items:baseline;gap:.55rem;}
+  .dot{
+    width:.5rem;height:.5rem;border-radius:50%;
+    background:var(--ember);
+    box-shadow:0 0 10px 1px color-mix(in srgb,var(--ember) 70%,transparent);
+    transform:translateY(-1px);flex:none;
+  }
+  .brand h1{
+    font-family:var(--ui);font-size:.92rem;font-weight:600;
+    letter-spacing:.28em;text-transform:uppercase;margin:0;color:var(--vellum);
+  }
+  .brand small{
+    font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--vellum-dim);margin-left:.1rem;
+  }
+  .tools{display:flex;align-items:center;gap:.4rem;}
+  button{font-family:var(--ui);cursor:pointer;color:inherit;}
+  .chip{
+    background:transparent;border:1px solid var(--line);
+    color:var(--vellum-dim);
+    font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;
+    padding:.5rem .7rem;border-radius:999px;line-height:1;
+    transition:border-color .25s var(--ease),color .25s var(--ease),background .25s var(--ease);
+  }
+  .chip:hover{color:var(--vellum);border-color:var(--ember-soft);}
+  .chip:focus-visible{outline:2px solid var(--ember);outline-offset:2px;}
+
+  /* ---------- loader (empty state) ---------- */
+  .loader{padding:1.5rem 0 1rem;animation:rise .6s var(--ease) both;}
+  .loader h2{
+    font-family:var(--serif);font-weight:400;font-size:clamp(1.6rem,5vw,2.15rem);
+    margin:.2rem 0 .5rem;letter-spacing:.005em;
+  }
+  .loader p.help{color:var(--vellum-dim);font-size:.92rem;max-width:34rem;margin:0 0 1.6rem;}
+  /* scan a poem from a photo */
+  .scan{margin:0 0 1.2rem;}
+  .drop{
+    border:1px dashed var(--line);border-radius:.85rem;background:var(--field);
+    padding:1rem 1.1rem;display:flex;align-items:center;gap:.95rem;cursor:pointer;width:100%;
+    transition:border-color .2s var(--ease),background .2s var(--ease);text-align:left;
+  }
+  .drop:hover,.drop.over{border-color:var(--ember);background:color-mix(in srgb,var(--ember) 7%,var(--field));}
+  .drop:focus-visible{outline:2px solid var(--ember);outline-offset:2px;}
+  .drop .ic{
+    width:2.6rem;height:2.6rem;border-radius:.55rem;flex:none;display:flex;align-items:center;justify-content:center;
+    border:1px solid var(--line);color:var(--ember);overflow:hidden;
+  }
+  .drop .ic img.thumb{width:100%;height:100%;object-fit:cover;}
+  .drop .dtxt{font-size:.92rem;color:var(--vellum);line-height:1.35;}
+  .drop .dtxt small{display:block;color:var(--vellum-dim);font-size:.76rem;margin-top:.2rem;}
+  .scan-prog{height:3px;background:var(--line);border-radius:999px;overflow:hidden;margin:.6rem 0 0;display:none;}
+  .scan-prog.on{display:block;}
+  .scan-prog i{display:block;height:100%;width:0;background:var(--ember);transition:width .25s var(--ease);}
+  .scan-status{font-size:.8rem;color:var(--vellum-dim);margin:.55rem .15rem 0;min-height:1.1em;}
+  .scan-status.err{color:var(--ember);}
+  .or{display:flex;align-items:center;gap:.85rem;color:var(--haze);font-size:.64rem;letter-spacing:.16em;text-transform:uppercase;margin:0 0 1.1rem;}
+  .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line);}
+
+  .field-row{display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:.7rem;}
+  .field-row .f{flex:1 1 12rem;}
+  label.lbl{
+    display:block;font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--vellum-dim);margin:0 0 .35rem .15rem;
+  }
+  input.text,textarea.text{
+    width:100%;background:var(--field);border:1px solid var(--line);
+    color:var(--vellum);border-radius:.6rem;padding:.7rem .8rem;font-size:.95rem;
+    font-family:var(--ui);transition:border-color .25s var(--ease);
+  }
+  textarea.text{font-family:var(--serif);font-size:1.02rem;line-height:1.6;min-height:11rem;resize:vertical;}
+  input.text:focus,textarea.text:focus{outline:none;border-color:var(--ember);}
+  .loader-actions{display:flex;align-items:center;gap:.9rem;margin-top:1.1rem;flex-wrap:wrap;}
+  .btn-primary{
+    background:var(--ember);border:1px solid var(--ember);color:#1a1206;
+    font-weight:600;font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;
+    padding:.72rem 1.3rem;border-radius:999px;line-height:1;
+    transition:transform .15s var(--ease),box-shadow .25s var(--ease),filter .2s var(--ease);
+    box-shadow:0 8px 24px -12px color-mix(in srgb,var(--ember) 80%,transparent);
+  }
+  .btn-primary:hover{filter:brightness(1.05);transform:translateY(-1px);}
+  .btn-primary:active{transform:translateY(0);}
+  .btn-primary:focus-visible{outline:2px solid var(--vellum);outline-offset:2px;}
+  .btn-ghost{
+    background:transparent;border:none;color:var(--vellum-dim);
+    font-size:.8rem;letter-spacing:.04em;padding:.4rem .2rem;text-decoration:underline;
+    text-underline-offset:3px;text-decoration-color:var(--line);
+  }
+  .btn-ghost:hover{color:var(--vellum);}
+
+  /* ---------- mode index ---------- */
+  nav.modes{display:flex;gap:1.4rem;border-bottom:1px solid var(--line);padding-bottom:.7rem;margin-bottom:.2rem;flex-wrap:wrap;}
+  nav.modes button{
+    background:none;border:none;padding:.1rem 0;font-size:.78rem;letter-spacing:.13em;
+    text-transform:uppercase;color:var(--vellum-dim);position:relative;transition:color .25s var(--ease);
+  }
+  nav.modes button .num{font-size:.6rem;color:var(--haze);margin-right:.45rem;font-variant-numeric:tabular-nums;}
+  nav.modes button:hover{color:var(--vellum);}
+  nav.modes button[aria-current="true"]{color:var(--ember);}
+  nav.modes button[aria-current="true"]::after{
+    content:"";position:absolute;left:0;right:0;bottom:-.72rem;height:2px;background:var(--ember);
+  }
+  nav.modes button:focus-visible{outline:2px solid var(--ember);outline-offset:3px;border-radius:2px;}
+
+  .mode-hint{color:var(--vellum-dim);font-size:.84rem;margin:1.1rem 0 0;min-height:1.2em;}
+
+  /* ---------- the stage ---------- */
+  .stage{margin:1.6rem 0 0;}
+  .poem-head{text-align:center;margin:0 0 1.7rem;}
+  .poem-title{font-family:var(--serif);font-weight:400;font-size:clamp(1.25rem,3.6vw,1.55rem);margin:0;line-height:1.3;}
+  .poem-author{font-family:var(--serif);font-style:italic;color:var(--vellum-dim);font-size:.95rem;margin:.35rem 0 0;}
+  .poem-author .sample-tag{
+    font-family:var(--ui);font-style:normal;font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--haze);border:1px solid var(--line);border-radius:999px;padding:.16rem .5rem;margin-left:.5rem;vertical-align:middle;
+  }
+  .poem{
+    font-family:var(--serif);font-size:clamp(1.08rem,2.7vw,1.32rem);line-height:1.92;
+    max-width:34rem;margin:0 auto;
+  }
+  .ln{
+    display:block;padding:.07rem .55rem;border-radius:.4rem;margin:0 -.55rem;
+    color:var(--vellum);transition:background .2s var(--ease),opacity .35s var(--ease),filter .35s var(--ease);
+    white-space:pre-wrap;
+  }
+  .ln.tap{cursor:pointer;}
+  .ln.tap:hover{background:color-mix(in srgb,var(--ember) 11%,transparent);}
+  .ln.future{opacity:.16;filter:blur(1.2px);pointer-events:none;}
+  .ln.target{color:var(--vellum);}
+  .ln .hid{color:var(--haze);}
+  .ln.ghosted .hid{filter:blur(.4px);}
+  .ln .vis{color:inherit;}
+  .ln.revealed{animation:soft .35s var(--ease);}
+  .stanza-gap{height:1.15rem;}
+  .ln.missed{box-shadow:inset 2px 0 0 var(--ember);}
+  .ln.got{box-shadow:inset 2px 0 0 var(--good);}
+
+  /* line-by-line entrance */
+  .anim .ln{animation:rise .5s var(--ease) both;}
+
+  /* ---------- controls under stage ---------- */
+  .controls{display:flex;align-items:center;justify-content:center;gap:.6rem;flex-wrap:wrap;margin-top:2rem;}
+  .ctl{
+    background:var(--panel);border:1px solid var(--line);color:var(--vellum);
+    font-size:.78rem;letter-spacing:.04em;padding:.6rem 1rem;border-radius:999px;line-height:1;
+    transition:border-color .2s var(--ease),background .2s var(--ease),transform .12s var(--ease);
+  }
+  .ctl:hover{border-color:var(--ember-soft);}
+  .ctl:active{transform:translateY(1px);}
+  .ctl:focus-visible{outline:2px solid var(--ember);outline-offset:2px;}
+  .ctl.solid{background:var(--ember);border-color:var(--ember);color:#1a1206;font-weight:600;}
+  .ctl[disabled]{opacity:.4;cursor:default;}
+  .ctl.mini{padding:.42rem .7rem;font-size:.72rem;}
+
+  /* hint dial */
+  .dial{display:flex;align-items:center;gap:.2rem;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:.25rem;}
+  .dial span.dlbl{font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;color:var(--vellum-dim);padding:0 .55rem 0 .65rem;}
+  .dial button{
+    background:none;border:none;color:var(--vellum-dim);font-size:.72rem;letter-spacing:.03em;
+    padding:.42rem .75rem;border-radius:999px;transition:all .2s var(--ease);
+  }
+  .dial button[aria-pressed="true"]{background:var(--ember);color:#1a1206;font-weight:600;}
+  .dial button:focus-visible{outline:2px solid var(--ember);outline-offset:1px;}
+
+  /* carried meter */
+  .carried{max-width:34rem;margin:2.2rem auto 0;}
+  .carried .meta{display:flex;justify-content:space-between;align-items:baseline;font-size:.66rem;letter-spacing:.13em;text-transform:uppercase;color:var(--vellum-dim);margin-bottom:.45rem;}
+  .carried .meta b{color:var(--ember);font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.05em;}
+  .track{height:3px;background:var(--line);border-radius:999px;overflow:hidden;}
+  .fill{height:100%;width:0;background:var(--ember);border-radius:999px;transition:width .5s var(--ease);}
+
+  .encourage{text-align:center;font-family:var(--serif);font-style:italic;color:var(--vellum-dim);font-size:1.02rem;margin:1.6rem auto 0;max-width:30rem;min-height:1.4em;}
+
+  .got-missed{display:flex;gap:.5rem;justify-content:center;margin-top:1.4rem;}
+
+  /* ---------- plan panel ---------- */
+  .footer{margin-top:3rem;border-top:1px solid var(--line);padding-top:1.2rem;display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;}
+  .footer .priv{font-size:.72rem;color:var(--haze);max-width:24rem;}
+  .plan{
+    margin-top:1.2rem;background:var(--panel);border:1px solid var(--line);border-radius:.9rem;
+    padding:1.4rem 1.4rem 1rem;display:none;animation:soft .35s var(--ease);
+  }
+  .plan.open{display:block;}
+  .plan h3{font-family:var(--serif);font-weight:400;font-size:1.2rem;margin:0 0 .2rem;}
+  .plan .sub{color:var(--vellum-dim);font-size:.84rem;margin:0 0 1.1rem;}
+  .day{display:flex;gap:.8rem;padding:.55rem 0;border-top:1px solid var(--line);align-items:flex-start;}
+  .day:first-of-type{border-top:none;}
+  .day .d-num{font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ember);min-width:3.4rem;padding-top:.18rem;}
+  .day .d-body{font-size:.9rem;color:var(--vellum);}
+  .day .d-body b{font-weight:600;}
+  .day input{appearance:none;width:1.05rem;height:1.05rem;border:1px solid var(--line);border-radius:.3rem;margin-top:.12rem;flex:none;cursor:pointer;transition:all .2s var(--ease);}
+  .day input:checked{background:var(--ember);border-color:var(--ember);}
+  .day input:checked::after{content:"✓";color:#1a1206;font-size:.72rem;display:flex;align-items:center;justify-content:center;height:100%;font-weight:700;}
+  .day input:focus-visible{outline:2px solid var(--ember);outline-offset:2px;}
+  .day.done .d-body{color:var(--vellum-dim);text-decoration:line-through;text-decoration-color:var(--line);}
+
+  .hidden{display:none !important;}
+
+  @keyframes rise{from{opacity:0;transform:translateY(9px);}to{opacity:1;transform:none;}}
+  @keyframes soft{from{opacity:0;}to{opacity:1;}}
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation:none !important;transition:none !important;}
+    .ln.future{filter:none;}
+  }
+  @media (max-width:520px){
+    nav.modes{gap:1rem;}
+    .controls{gap:.45rem;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="bar">
+    <div class="brand">
+      <span class="dot" aria-hidden="true"></span>
+      <h1>Recite<small>by heart</small></h1>
+    </div>
+    <div class="tools">
+      <button class="chip" id="newBtn" title="Load a different poem">New poem</button>
+      <button class="chip" id="themeBtn" title="Switch light / dark">Lamplight</button>
+    </div>
+  </header>
+
+  <!-- EMPTY STATE / LOADER -->
+  <section id="loader" class="loader">
+    <h2>Bring a poem you want to carry.</h2>
+    <p class="help">Bring any poem — scan it from a photo or type it in. The lines load exactly as written, and everything stays on your device; nothing is sent anywhere. A public-domain poem is loaded as an example, so you can start right away.</p>
+    <div class="scan">
+      <button type="button" class="drop" id="dropZone" aria-label="Scan a poem from a photo">
+        <span class="ic" id="dropIc"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-4.5-4.5L5 21"/></svg></span>
+        <span class="dtxt">Scan a poem from a photo<small>Tap to choose an image, drop one here, or paste a screenshot. The text loads into the boxes below for you to check.</small></span>
+      </button>
+      <input id="scanInput" type="file" accept="image/*" class="hidden" />
+      <div class="scan-prog" id="scanProg"><i id="scanBar"></i></div>
+      <p class="scan-status" id="scanStatus"></p>
+    </div>
+    <div class="or">or type it in</div>
+    <div class="field-row">
+      <div class="f"><label class="lbl" for="inTitle">Title</label><input class="text" id="inTitle" type="text" placeholder="The poem’s title" /></div>
+      <div class="f"><label class="lbl" for="inAuthor">Poet</label><input class="text" id="inAuthor" type="text" placeholder="Optional" /></div>
+    </div>
+    <div class="f">
+      <label class="lbl" for="inBody">The poem</label>
+      <textarea class="text" id="inBody" spellcheck="false" placeholder="Paste the lines here.&#10;Leave a blank line between stanzas."></textarea>
+    </div>
+    <div class="loader-actions">
+      <button class="btn-primary" id="beginBtn">Begin</button>
+      <button class="btn-ghost" id="sampleBtn">Reset the example</button>
+    </div>
+  </section>
+
+  <!-- PRACTICE SURFACE -->
+  <main id="app" class="hidden">
+    <nav class="modes" id="modes" aria-label="Practice modes">
+      <button data-mode="read"   aria-current="true"><span class="num">1</span>Read</button>
+      <button data-mode="learn"><span class="num">2</span>Learn</button>
+      <button data-mode="recall"><span class="num">3</span>Recall</button>
+      <button data-mode="test"><span class="num">4</span>Test</button>
+    </nav>
+    <p class="mode-hint" id="modeHint"></p>
+
+    <section class="stage">
+      <div class="poem-head">
+        <h2 class="poem-title" id="pTitle"></h2>
+        <p class="poem-author" id="pAuthor"></p>
+      </div>
+      <div class="poem" id="poem"></div>
+
+      <div class="got-missed hidden" id="gotMissed">
+        <button class="ctl" data-mark="got" id="gotBtn">Got it</button>
+        <button class="ctl" data-mark="missed" id="missedBtn">Missed</button>
+      </div>
+
+      <div class="controls" id="controls"></div>
+      <p class="encourage" id="encourage"></p>
+
+      <div class="carried" id="carriedWrap">
+        <div class="meta"><span>Carried from memory</span><span><b id="carriedPct">0%</b></span></div>
+        <div class="track"><div class="fill" id="carriedFill"></div></div>
+      </div>
+    </section>
+
+    <div class="footer">
+      <p class="priv">Everything here lives only in this browser. Close it and your poem waits for you; clear your site data and it’s gone.</p>
+      <button class="chip" id="planBtn">Practice plan</button>
+    </div>
+
+    <section class="plan" id="plan" aria-label="Seven-day practice plan">
+      <h3>A week to learn it well</h3>
+      <p class="sub">Memory loves two things: spacing the work across days, and reciting from memory before you peek. This plan does both — short sittings, building one piece at a time.</p>
+      <div id="planDays"></div>
+    </section>
+  </main>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- safe, sandbox-proof storage ---------- */
+  var store = (function(){
+    try{ var s=window.localStorage, k="__recite_t"; s.setItem(k,"1"); s.removeItem(k); return s; }
+    catch(e){ return null; }
+  })();
+  var mem = {};
+  function save(key,val){
+    try{ if(store) store.setItem(key, JSON.stringify(val)); else mem[key]=val; }
+    catch(e){ mem[key]=val; }
+  }
+  function load(key,fallback){
+    try{
+      if(store){ var v=store.getItem(key); return v==null?fallback:JSON.parse(v); }
+      return (key in mem)?mem[key]:fallback;
+    }catch(e){ return (key in mem)?mem[key]:fallback; }
+  }
+
+  /* ---------- elements ---------- */
+  var $=function(id){return document.getElementById(id);};
+  var loaderEl=$("loader"), appEl=$("app"), poemEl=$("poem"),
+      pTitle=$("pTitle"), pAuthor=$("pAuthor"),
+      modesEl=$("modes"), modeHint=$("modeHint"),
+      controlsEl=$("controls"), encourageEl=$("encourage"),
+      carriedWrap=$("carriedWrap"), carriedPct=$("carriedPct"), carriedFill=$("carriedFill"),
+      gotMissed=$("gotMissed"), planEl=$("plan"), planDays=$("planDays");
+
+  /* ---------- public-domain sample (Emily Dickinson, 1891) ---------- */
+  var SAMPLE={
+    title:"“Hope” is the thing with feathers",
+    author:"Emily Dickinson",
+    sample:true,
+    body:
+"“Hope” is the thing with feathers -\n"+
+"That perches in the soul -\n"+
+"And sings the tune without the words -\n"+
+"And never stops - at all -\n"+
+"\n"+
+"And sweetest - in the Gale - is heard -\n"+
+"And sore must be the storm -\n"+
+"That could abash the little Bird\n"+
+"That kept so many warm -\n"+
+"\n"+
+"I’ve heard it in the chillest land -\n"+
+"And on the strangest Sea -\n"+
+"Yet - never - in Extremity,\n"+
+"It asked a crumb - of me."
+  };
+
+  /* ---------- state ---------- */
+  var poem=null;            // {title, author, sample, lines:[{raw,blank}], nWords:int}
+  var mode="read";
+  var learnPtr=0;           // how many content lines are "learned" in Learn mode
+  var hintLevel="first";    // recall dial: full | first | ghost
+  var revealed={};          // line index -> true (recall tap-reveals, test sequential)
+  var testPtr=-1;           // index of next line to reveal in Test (-1 = not started)
+  var firstPaint=true;
+
+  // persisted progress, keyed per poem
+  var progress={mastered:{},missed:{}};
+  var planState={};
+
+  /* ---------- poem parsing (fidelity preserved) ---------- */
+  function parse(title,author,body,sample){
+    var raw=body.replace(/\r\n/g,"\n").replace(/\s+$/,"");
+    var rows=raw.split("\n");
+    // trim leading/trailing blank rows
+    while(rows.length && rows[0].trim()==="") rows.shift();
+    while(rows.length && rows[rows.length-1].trim()==="") rows.pop();
+    var lines=rows.map(function(r){ return {raw:r, blank:(r.trim()==="")}; });
+    var nWords=0;
+    lines.forEach(function(l){ if(!l.blank) nWords+=tokenize(l.raw).filter(function(t){return t.w;}).length; });
+    return {title:title||"Untitled", author:(author||"").trim(), sample:!!sample, lines:lines, nWords:nWords};
+  }
+
+  function tokenize(s){
+    var re=/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|[^\p{L}\p{N}]+/gu;
+    var out=[],m;
+    while((m=re.exec(s))!==null){
+      var t=m[0];
+      out.push({w:/[\p{L}\p{N}]/u.test(t[0]), t:t});
+    }
+    return out;
+  }
+
+  function esc(s){return s.replace(/[&<>]/g,function(c){return c==="&"?"&amp;":c==="<"?"&lt;":"&gt;";});}
+
+  function dots(n){ return new Array(n+1).join("·"); }
+
+  function maskInner(rawLine, level){
+    if(level==="full") return esc(rawLine);
+    var toks=tokenize(rawLine), html="";
+    toks.forEach(function(tk){
+      if(tk.w){
+        var chars=Array.from(tk.t);
+        if(level==="first"){
+          html+='<span class="vis">'+esc(chars[0])+'</span>';
+          if(chars.length>1) html+='<span class="hid">'+dots(chars.length-1)+'</span>';
+        }else{ // ghost
+          html+='<span class="hid">'+dots(chars.length)+'</span>';
+        }
+      }else{
+        if(level==="first"){
+          html+='<span class="vis">'+esc(tk.t)+'</span>';
+        }else{ // ghost: keep spaces, fade the rest
+          Array.from(tk.t).forEach(function(ch){
+            html+=(ch===" "||ch==="\t")? " " : '<span class="hid">·</span>';
+          });
+        }
+      }
+    });
+    return html;
+  }
+
+  /* ---------- rendering ---------- */
+  function contentIndices(){
+    var arr=[];
+    poem.lines.forEach(function(l,i){ if(!l.blank) arr.push(i); });
+    return arr;
+  }
+
+  function render(){
+    poemEl.className="poem"+(firstPaint?" anim":"");
+    var html="";
+    var content=contentIndices();
+    var contentRank={}; content.forEach(function(idx,r){contentRank[idx]=r;});
+
+    poem.lines.forEach(function(l,i){
+      if(l.blank){ html+='<div class="stanza-gap"></div>'; return; }
+
+      var rank=contentRank[i];
+      var level="full", cls="ln", tappable=false, future=false, extra="";
+
+      if(mode==="read"){
+        level="full";
+      }else if(mode==="learn"){
+        if(rank < learnPtr){ level="full"; }
+        else if(rank === learnPtr){ level="first"; cls+=" target"; }
+        else { level="ghost"; future=true; }
+      }else if(mode==="recall"){
+        level = revealed[i] ? "full" : hintLevel;
+        tappable=true;
+      }else if(mode==="test"){
+        if(revealed[i]){ level="full"; }
+        else { level="ghost"; }
+        tappable = !revealed[i];
+        if(progress.mastered[i]) extra=" got";
+        if(progress.missed[i]) extra=" missed";
+      }
+
+      if(level==="ghost") cls+=" ghosted";
+      if(tappable) cls+=" tap";
+      if(future) cls+=" future";
+      cls+=extra;
+
+      html+='<div class="'+cls+'" data-i="'+i+'"'+
+            (firstPaint?(' style="animation-delay:'+(rank*0.045)+'s"'):'')+
+            '>'+maskInner(l.raw, level)+'</div>';
+    });
+
+    poemEl.innerHTML=html;
+
+    if(mode==="recall"||mode==="test"){
+      Array.prototype.forEach.call(poemEl.querySelectorAll(".ln.tap"),function(el){
+        el.addEventListener("click",function(){ onLineTap(parseInt(el.getAttribute("data-i"),10)); });
+      });
+    }
+
+    renderControls();
+    renderCarried();
+    if(firstPaint){ firstPaint=false; setTimeout(function(){poemEl.classList.remove("anim");},1400); }
+  }
+
+  function onLineTap(i){
+    if(mode==="recall"){
+      revealed[i]=!revealed[i];
+      render();
+    }
+  }
+
+  /* ---------- controls per mode ---------- */
+  var HINTS={
+    read:"Read it aloud, slowly, two or three times. Don’t study yet — just let the sound and the sense settle.",
+    learn:"Build it line by line. Recite from the very top, then reveal one more line. The faint line is your next target.",
+    recall:"Practice with fading hints. Recite each line, and tap any line to check yourself. Lower the hints as it gets easier.",
+    test:"Recite the whole poem from memory. Then reveal it line by line and mark how you did — the misses are where to return."
+  };
+
+  function renderControls(){
+    controlsEl.innerHTML="";
+    gotMissed.classList.add("hidden");
+    modeHint.textContent=HINTS[mode];
+
+    if(mode==="read"){
+      if("speechSynthesis" in window){
+        var b=ctl("Read aloud", false);
+        b.id="speakBtn";
+        b.addEventListener("click",toggleSpeak);
+        controlsEl.appendChild(b);
+      }
+    }
+
+    if(mode==="learn"){
+      var content=contentIndices();
+      var back=ctl("Back", false); back.classList.add("mini");
+      back.disabled=learnPtr<=0;
+      back.addEventListener("click",function(){ if(learnPtr>0){learnPtr--; render();} });
+
+      var addLabel = learnPtr>=content.length ? "Complete" : "Reveal next line";
+      var add=ctl(addLabel, true);
+      add.disabled=learnPtr>=content.length;
+      add.addEventListener("click",function(){
+        if(learnPtr<content.length){ learnPtr++; render();
+          if(learnPtr>=content.length) flash("Every line is yours now. Move to Recall, and let the hints fade.");
+        }
+      });
+
+      var restart=ctl("From the top", false); restart.classList.add("mini");
+      restart.addEventListener("click",function(){ learnPtr=0; render(); });
+
+      controlsEl.appendChild(back);
+      controlsEl.appendChild(add);
+      controlsEl.appendChild(restart);
+    }
+
+    if(mode==="recall"){
+      var dial=document.createElement("div"); dial.className="dial";
+      dial.innerHTML='<span class="dlbl">Hints</span>';
+      [["full","Full text"],["first","First letters"],["ghost","Ghost"]].forEach(function(pair){
+        var btn=document.createElement("button");
+        btn.textContent=pair[1];
+        btn.setAttribute("aria-pressed", hintLevel===pair[0]?"true":"false");
+        btn.addEventListener("click",function(){ hintLevel=pair[0]; revealed={}; render(); });
+        dial.appendChild(btn);
+      });
+      controlsEl.appendChild(dial);
+
+      var hideAll=ctl("Hide all", false); hideAll.classList.add("mini");
+      hideAll.addEventListener("click",function(){ revealed={}; render(); });
+      controlsEl.appendChild(hideAll);
+    }
+
+    if(mode==="test"){
+      var content=contentIndices();
+      if(testPtr<0){
+        var start=ctl("Begin reciting — reveal first line", true);
+        start.addEventListener("click",function(){ testPtr=0; revealNextTest(); });
+        controlsEl.appendChild(start);
+      }else if(testPtr<content.length){
+        gotMissed.classList.remove("hidden");
+        var skip=ctl("Reveal next", false); skip.classList.add("mini");
+        skip.addEventListener("click",function(){ revealNextTest(); });
+        controlsEl.appendChild(skip);
+      }else{
+        var again=ctl("Start over", true);
+        again.addEventListener("click",function(){ resetTest(); render(); });
+        controlsEl.appendChild(again);
+        var clear=ctl("Clear my marks", false); clear.classList.add("mini");
+        clear.addEventListener("click",function(){
+          progress.mastered={}; progress.missed={}; persistProgress(); resetTest(); render();
+          flash("");
+        });
+        controlsEl.appendChild(clear);
+      }
+
+      // wire got/missed (re-bound each render)
+      $("gotBtn").onclick=function(){ markCurrent("got"); };
+      $("missedBtn").onclick=function(){ markCurrent("missed"); };
+    }
+  }
+
+  function ctl(label, solid){
+    var b=document.createElement("button");
+    b.className="ctl"+(solid?" solid":"");
+    b.textContent=label;
+    return b;
+  }
+
+  /* ---------- Test flow ---------- */
+  function resetTest(){ testPtr=-1; revealed={}; }
+  function revealNextTest(){
+    var content=contentIndices();
+    if(testPtr>=0 && testPtr<content.length){
+      revealed[content[testPtr]]=true;
+    }
+    render();
+    var el=poemEl.querySelector('.ln[data-i="'+content[testPtr]+'"]');
+    if(el && el.scrollIntoView) el.scrollIntoView({block:"center",behavior:"smooth"});
+  }
+  function markCurrent(kind){
+    var content=contentIndices();
+    if(testPtr<0||testPtr>=content.length) return;
+    var idx=content[testPtr];
+    revealed[idx]=true;
+    if(kind==="got"){ progress.mastered[idx]=true; delete progress.missed[idx]; }
+    else{ progress.missed[idx]=true; delete progress.mastered[idx]; }
+    persistProgress();
+    testPtr++;
+    if(testPtr>=content.length){ finishTest(); render(); }
+    else { revealNextTest(); }
+  }
+  function finishTest(){
+    var content=contentIndices();
+    var got=content.filter(function(i){return progress.mastered[i];}).length;
+    var pct=content.length? got/content.length : 0;
+    var msg = pct>=0.95 ? "All the way through. Let it settle overnight, then come back tomorrow."
+            : pct>=0.6  ? "Most of it is yours. The marked lines are where to return next."
+            : pct>=0.3  ? "A real start. Revisit the marked lines, and the rest will follow."
+            :             "Early days — go back to Learn, take it one line at a time. You’ll get there.";
+    flash(msg);
+  }
+
+  /* ---------- carried meter ---------- */
+  function renderCarried(){
+    if(!poem){ carriedWrap.classList.add("hidden"); return; }
+    carriedWrap.classList.remove("hidden");
+    var content=contentIndices();
+    var carried=content.filter(function(i){return progress.mastered[i] && !progress.missed[i];}).length;
+    var pct=content.length? Math.round(carried/content.length*100):0;
+    carriedPct.textContent=pct+"%";
+    carriedFill.style.width=pct+"%";
+  }
+
+  function flash(msg){ encourageEl.textContent=msg||""; }
+
+  /* ---------- speech ---------- */
+  var speaking=false;
+  function toggleSpeak(){
+    var btn=$("speakBtn"); if(!btn) return;
+    if(speaking){ window.speechSynthesis.cancel(); speaking=false; btn.textContent="Read aloud"; btn.classList.remove("solid"); return; }
+    var text=poem.lines.map(function(l){return l.blank?"":l.raw;}).join("\n");
+    var u=new SpeechSynthesisUtterance(text);
+    u.rate=0.86; u.pitch=1;
+    u.onend=function(){ speaking=false; btn.textContent="Read aloud"; btn.classList.remove("solid"); };
+    u.onerror=function(){ speaking=false; btn.textContent="Read aloud"; btn.classList.remove("solid"); };
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+    speaking=true; btn.textContent="Stop"; btn.classList.add("solid");
+  }
+  function stopSpeak(){ if("speechSynthesis" in window){ window.speechSynthesis.cancel(); } speaking=false; }
+
+  /* ---------- mode switching ---------- */
+  function setMode(m){
+    stopSpeak();
+    mode=m; revealed={}; flash("");
+    if(m==="test") resetTest();
+    Array.prototype.forEach.call(modesEl.querySelectorAll("button"),function(b){
+      b.setAttribute("aria-current", b.getAttribute("data-mode")===m ? "true":"false");
+    });
+    render();
+  }
+  Array.prototype.forEach.call(modesEl.querySelectorAll("button"),function(b){
+    b.addEventListener("click",function(){ setMode(b.getAttribute("data-mode")); });
+  });
+
+  /* ---------- progress persistence (per poem) ---------- */
+  function poemKey(){ return poem? ("recite_prog::"+poem.title+"::"+poem.author) : null; }
+  function persistProgress(){ var k=poemKey(); if(k) save(k,progress); renderCarried(); }
+  function loadProgress(){
+    var k=poemKey();
+    progress = k ? load(k,{mastered:{},missed:{}}) : {mastered:{},missed:{}};
+    if(!progress.mastered) progress.mastered={};
+    if(!progress.missed) progress.missed={};
+  }
+
+  /* ---------- plan ---------- */
+  var PLAN=[
+    ["Day 1","Read & feel","Read it aloud a few times, then learn the first stanza, one line at a time."],
+    ["Day 2","Add a piece","Recite the first stanza from memory, cold. Then add the next stanza the same way."],
+    ["Day 3","Build to whole","Recite what you have from memory, then learn the rest of the poem."],
+    ["Day 4","Repair","Recite the whole thing from memory and mark every line you slip on. Drill just those."],
+    ["Day 5","Morning & night","One full recitation when you wake, one before you sleep. Let sleep do its work."],
+    ["Day 6","Stretch the gaps","Recite from memory with fewer looks. Longer gaps between tries make it stick."],
+    ["Day 7","For the meaning","Recite once, slowly, just for what it says. Then revisit it once a week to keep it."]
+  ];
+  function renderPlan(){
+    planState=load("recite_plan",{});
+    planDays.innerHTML="";
+    PLAN.forEach(function(d,i){
+      var row=document.createElement("div");
+      row.className="day"+(planState[i]?" done":"");
+      var cb='<input type="checkbox" id="pd'+i+'" '+(planState[i]?"checked":"")+' aria-label="'+d[0]+' done">';
+      row.innerHTML=cb+'<div style="display:flex;flex-direction:column;gap:.15rem"><span class="d-num">'+d[0]+'</span><span class="d-body"><b>'+d[1]+'.</b> '+d[2]+'</span></div>';
+      planDays.appendChild(row);
+      row.querySelector("input").addEventListener("change",function(e){
+        planState[i]=e.target.checked; save("recite_plan",planState);
+        row.classList.toggle("done", e.target.checked);
+      });
+    });
+  }
+  $("planBtn").addEventListener("click",function(){
+    planEl.classList.toggle("open");
+    if(planEl.classList.contains("open")){ renderPlan(); planEl.scrollIntoView({behavior:"smooth",block:"nearest"}); }
+  });
+
+  /* ---------- load / start ---------- */
+  function start(p){
+    poem=p;
+    loadProgress();
+    pTitle.textContent=poem.title;
+    pAuthor.innerHTML = (poem.author?esc(poem.author):"") + (poem.sample?' <span class="sample-tag">Sample · public domain</span>':"");
+    pAuthor.style.display = (poem.author||poem.sample)?"block":"none";
+    learnPtr=0; firstPaint=true; testPtr=-1; revealed={};
+    loaderEl.classList.add("hidden");
+    appEl.classList.remove("hidden");
+    if(!poem.sample) save("recite_poem", {title:poem.title,author:poem.author,body:poem.lines.map(function(l){return l.raw;}).join("\n")});
+    setMode("read");
+  }
+
+  $("beginBtn").addEventListener("click",function(){
+    var t=$("inTitle").value.trim(), a=$("inAuthor").value.trim(), b=$("inBody").value;
+    if(b.trim()===""){ $("inBody").focus(); $("inBody").style.borderColor="var(--ember)"; return; }
+    start(parse(t,a,b,false));
+  });
+
+  $("sampleBtn").addEventListener("click",function(){
+    $("inTitle").value=SAMPLE.title; $("inAuthor").value=SAMPLE.author; $("inBody").value=SAMPLE.body;
+  });
+
+  $("newBtn").addEventListener("click",function(){
+    stopSpeak();
+    appEl.classList.add("hidden");
+    planEl.classList.remove("open");
+    loaderEl.classList.remove("hidden");
+    $("inTitle").value=""; $("inAuthor").value=""; $("inBody").value="";
+    resetScan();
+    $("inTitle").focus();
+    window.scrollTo({top:0,behavior:"smooth"});
+  });
+
+  /* ---------- scan a poem from a photo (client-side OCR) ---------- */
+  var IMG_ICON='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-4.5-4.5L5 21"/></svg>';
+  var TESS_URL="https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js";
+  var tessPromise=null;
+  function loadTesseract(){
+    if(window.Tesseract) return Promise.resolve(window.Tesseract);
+    if(tessPromise) return tessPromise;
+    tessPromise=new Promise(function(resolve,reject){
+      var s=document.createElement("script"); s.src=TESS_URL; s.async=true;
+      s.onload=function(){ window.Tesseract?resolve(window.Tesseract):reject(new Error("missing")); };
+      s.onerror=function(){ tessPromise=null; reject(new Error("load failed")); };
+      document.head.appendChild(s);
+    });
+    return tessPromise;
+  }
+
+  var dropZone=$("dropZone"), scanInput=$("scanInput"),
+      scanProg=$("scanProg"), scanBar=$("scanBar"), scanStatus=$("scanStatus"), dropIc=$("dropIc");
+  var scanning=false;
+  var restrictedEnv=(function(){
+    if(store===null) return true;                 // blocked storage → sandboxed in-app preview
+    try{ if(window.self!==window.top) return true; }catch(e){ return true; }  // cross-origin frame
+    return false;
+  })();
+
+  function setScanStatus(msg,isErr){ if(scanStatus){ scanStatus.textContent=msg||""; scanStatus.className="scan-status"+(isErr?" err":""); } }
+  function setProg(on,pct){ if(scanProg) scanProg.className="scan-prog"+(on?" on":""); if(scanBar && pct!=null) scanBar.style.width=pct+"%"; }
+  function resetScan(){ scanning=false; setProg(false,0); setScanStatus(""); if(dropIc) dropIc.innerHTML=IMG_ICON; if(scanInput) scanInput.value=""; }
+  function finishScan(){ scanning=false; setTimeout(function(){ setProg(false,0); },800); }
+
+  function showThumb(file){
+    try{ if(dropIc){ dropIc.innerHTML=""; var t=new Image(); t.className="thumb"; t.src=URL.createObjectURL(file); dropIc.appendChild(t); } }catch(e){}
+  }
+
+  function toCanvas(file){
+    return new Promise(function(resolve,reject){
+      var done=function(bmp){
+        var w=bmp.width||bmp.naturalWidth, h=bmp.height||bmp.naturalHeight;
+        if(!w||!h){ reject(new Error("no dims")); return; }
+        var longest=Math.max(w,h), f=1;
+        if(longest>2200) f=2200/longest; else if(longest<1100) f=1100/longest;
+        var cw=Math.max(1,Math.round(w*f)), ch=Math.max(1,Math.round(h*f));
+        var c=document.createElement("canvas"); c.width=cw; c.height=ch;
+        var ctx=c.getContext("2d"); ctx.drawImage(bmp,0,0,cw,ch);
+        try{
+          var im=ctx.getImageData(0,0,cw,ch), d=im.data, i, g;
+          for(i=0;i<d.length;i+=4){
+            g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+            g=(g-128)*1.22+130; if(g<0)g=0; if(g>255)g=255;
+            d[i]=d[i+1]=d[i+2]=g;
+          }
+          ctx.putImageData(im,0,0);
+        }catch(e){}
+        resolve(c);
+      };
+      if(window.createImageBitmap){
+        createImageBitmap(file,{imageOrientation:"from-image"}).then(done).catch(function(){
+          var img=new Image(); img.onload=function(){done(img);}; img.onerror=function(){reject(new Error("img"));}; img.src=URL.createObjectURL(file);
+        });
+      }else{
+        var img=new Image(); img.onload=function(){done(img);}; img.onerror=function(){reject(new Error("img"));}; img.src=URL.createObjectURL(file);
+      }
+    });
+  }
+
+  function splitTitleAuthor(text){
+    var lines=text.replace(/\r/g,"").split("\n").map(function(s){return s.replace(/[ \t]+$/,"");});
+    while(lines.length && lines[0].trim()==="") lines.shift();
+    while(lines.length && lines[lines.length-1].trim()==="") lines.pop();
+    var title="",author="",i;
+    for(i=0;i<Math.min(lines.length,4);i++){
+      if(/^\s*by\s+\S/i.test(lines[i])){
+        author=lines[i].replace(/^\s*by\s+/i,"").trim();
+        if(i>0){ title=lines[i-1].trim(); lines.splice(i-1,2); } else { lines.splice(i,1); }
+        break;
+      }
+    }
+    var body=lines.join("\n").replace(/\n{3,}/g,"\n\n").replace(/^\n+/,"");
+    return {title:title,author:author,body:body};
+  }
+
+  function runOCR(file){
+    if(scanning) return;
+    if(!file || !/^image\//.test(file.type||"")){ setScanStatus("That doesn’t look like an image — try a photo or screenshot of the poem.",true); return; }
+    scanning=true; showThumb(file); setProg(true,4); setScanStatus("Preparing the image…");
+    loadTesseract().then(function(Tess){
+      setScanStatus("Loading the reader…");
+      return Promise.all([Tess, toCanvas(file)]);
+    }).then(function(arr){
+      var Tess=arr[0], canvas=arr[1];
+      return Tess.createWorker("eng",1,{logger:function(m){
+        if(!m) return;
+        if(m.status==="recognizing text"){ setScanStatus("Reading the page…"); if(typeof m.progress==="number") setProg(true,12+Math.round(m.progress*86)); }
+        else if(typeof m.progress==="number"){ setProg(true,4+Math.round(m.progress*7)); }
+      }}).then(function(worker){
+        return worker.recognize(canvas).then(
+          function(res){ try{worker.terminate();}catch(e){} return res; },
+          function(err){ try{worker.terminate();}catch(e){} throw err; }
+        );
+      });
+    }).then(function(res){
+      var text=(res && res.data && res.data.text)||"";
+      setProg(true,100);
+      if(text.trim()===""){ setScanStatus("No text found in that image. Try a clearer, straighter shot — or type it in below.",true); finishScan(); return; }
+      var p=splitTitleAuthor(text);
+      if(p.title) $("inTitle").value=p.title;
+      if(p.author) $("inAuthor").value=p.author;
+      $("inBody").value=p.body;
+      setScanStatus("Scanned. Check the lines against your copy — OCR can miss odd spacing or punctuation — then press Begin.");
+      $("inBody").focus(); $("inBody").scrollIntoView({behavior:"smooth",block:"center"});
+      finishScan();
+    }).catch(function(err){
+      setProg(false,0);
+      var msg=String((err&&err.message)||err||"");
+      if(/load failed|missing|Failed to fetch|NetworkError|importScripts/i.test(msg)){
+        setScanStatus("Couldn’t load the text reader — check your connection and try again, or type the poem in below.",true);
+      } else if(restrictedEnv){
+        setScanStatus("The scanner can’t run inside this in-app preview — it needs a normal browser page. Open this file on your site or in its own tab and scanning will work. For now, type or paste the poem below.",true);
+      } else {
+        setScanStatus("Couldn’t read that image automatically — type or paste the poem below instead.",true);
+      }
+      scanning=false;
+    });
+  }
+
+  if(dropZone){
+    dropZone.addEventListener("click",function(){ scanInput.click(); });
+    scanInput.addEventListener("change",function(){
+      if(scanInput.files && scanInput.files[0]){ var f=scanInput.files[0]; scanInput.value=""; runOCR(f); }
+    });
+    ["dragenter","dragover"].forEach(function(ev){ dropZone.addEventListener(ev,function(e){ e.preventDefault(); dropZone.classList.add("over"); }); });
+    ["dragleave","drop"].forEach(function(ev){ dropZone.addEventListener(ev,function(e){ e.preventDefault(); dropZone.classList.remove("over"); }); });
+    dropZone.addEventListener("drop",function(e){ var dt=e.dataTransfer; if(dt && dt.files && dt.files[0]) runOCR(dt.files[0]); });
+    window.addEventListener("paste",function(e){
+      if(loaderEl.classList.contains("hidden")) return;
+      var items=e.clipboardData && e.clipboardData.items; if(!items) return;
+      for(var i=0;i<items.length;i++){ if(items[i].type && items[i].type.indexOf("image")===0){ var f=items[i].getAsFile(); if(f){ runOCR(f); e.preventDefault(); break; } } }
+    });
+
+    if(restrictedEnv){
+      setScanStatus("Heads up — scanning runs only when this page is open on its own (your site or a browser tab), not inside the in-app preview. Typing or pasting the poem works anywhere.");
+    }
+  }
+
+  /* ---------- theme ---------- */
+  function applyTheme(t){
+    document.documentElement.setAttribute("data-theme", t);
+    $("themeBtn").textContent = t==="day" ? "Daybreak" : "Lamplight";
+    save("recite_theme", t);
+  }
+  $("themeBtn").addEventListener("click",function(){
+    var cur=document.documentElement.getAttribute("data-theme")||"night";
+    applyTheme(cur==="day"?"night":"day");
+  });
+  applyTheme(load("recite_theme","night"));
+
+  /* ---------- boot: resume saved poem, else load sample into fields ---------- */
+  var saved=load("recite_poem",null);
+  if(saved && saved.body){
+    start(parse(saved.title,saved.author,saved.body,false));
+  }else{
+    $("inTitle").value=SAMPLE.title; $("inAuthor").value=SAMPLE.author; $("inBody").value=SAMPLE.body;
+  }
+
+})();
+</script>
+</body>
+</html>
